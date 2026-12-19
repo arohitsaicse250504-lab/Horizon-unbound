@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>HORIZON: UNBOUND</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#07121d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07121d;color:#fff;font-family:system-ui,Arial}
+canvas{display:block;width:100vw;height:100vh;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 5px #000}
+.panel{background:#07121dcc;border:1px solid #ffffff35;border-radius:12px;padding:9px 12px;backdrop-filter:blur(5px)}
+#brand{position:absolute;left:14px;top:12px;font-weight:1000;font-style:italic;font-size:clamp(18px,4vw,30px);letter-spacing:-1px}
+#stats{position:absolute;right:12px;top:12px;text-align:right;font-weight:800;font-size:13px}
+#mission{position:absolute;left:14px;top:62px;font-size:12px}
+#help{position:absolute;left:14px;bottom:12px;font-size:11px;max-width:55vw;color:#d8e8f4}
+#vehicle{font-weight:900;color:#62e6ff}
+#controls{position:fixed;bottom:18px;left:0;right:0;display:flex;justify-content:space-between;padding:0 18px;pointer-events:none}
+.cluster{display:flex;gap:10px;align-items:end;pointer-events:auto}
+.ctrl{width:68px;height:68px;border-radius:50%;border:2px solid #ffffff80;background:#0a2038b8;color:white;font-size:22px;font-weight:900;box-shadow:0 4px 14px #0008;touch-action:none}
+.ctrl.long{height:88px;width:74px;border-radius:18px}
+.ctrl:active,.ctrl.active{background:#08a6cacc;border-color:#fff}
+#garage{position:fixed;inset:0;background:#06111eeF;display:flex;align-items:center;justify-content:center;padding:18px}
+#garage .card{max-width:540px;width:100%;background:#10263b;border:1px solid #ffffff35;border-radius:20px;padding:22px;box-shadow:0 15px 60px #0009}
+h1{margin:0 0 4px;font-size:26px;font-style:italic}p{color:#c6d8e6;line-height:1.4}
+.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:16px 0}
+.choice{background:#0a1a2a;border:1px solid #ffffff35;color:white;border-radius:12px;padding:12px 6px;min-height:78px;font-weight:800}
+.choice.selected{border:2px solid #27d8ff;background:#123650}
+#start{width:100%;padding:15px;border:0;border-radius:12px;background:linear-gradient(90deg,#06a6ce,#8a39d8);color:white;font-size:16px;font-weight:1000}
+.small{font-size:11px;color:#a9c0d3}
+@media(max-width:600px){.ctrl{width:62px;height:62px}.ctrl.long{width:66px;height:82px}.choices{grid-template-columns:1fr 1fr 1fr}.choice{font-size:11px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div id="brand">HORIZON <span style="color:#e83bd1">UNBOUND</span></div>
+ <div id="stats" class="panel"><div id="vehicle">VANTOR V8X · HYPERCAR</div><div><span id="speed">0</span> km/h · <span id="score">0</span> CR</div><div>HELI SUPPORT: <span id="heli">INBOUND</span></div></div>
+ <div id="mission" class="panel">EVENT: COASTLINE RUN<br>Collect cyan energy gates · Avoid traffic</div>
+ <div id="help">WASD / arrow keys to drive · Space = handbrake · R = reset<br>Touch controls available on mobile. Prototype build — fictional vehicles.</div>
+</div>
+<div id="controls">
+ <div class="cluster"><button class="ctrl" data-key="left">◀</button><button class="ctrl" data-key="right">▶</button></div>
+ <div class="cluster"><button class="ctrl" data-key="brake">▼</button><button class="ctrl long" data-key="gas">▲</button></div>
+</div>
+<div id="garage">
+ <div class="card">
+  <h1>HORIZON: <span style="color:#e83bd1">UNBOUND</span></h1>
+  <p>Choose your ride and launch the Coastline Run. The helicopter is an AI support aircraft that follows the race route.</p>
+  <div class="choices">
+   <button class="choice selected" data-car="hyper">🔷<br>VANTOR V8X<br><span class="small">Hypercar · Fast</span></button>
+   <button class="choice" data-car="muscle">🟥<br>IRONCLAD R6<br><span class="small">Muscle · Power</span></button>
+   <button class="choice" data-car="truck">🟩<br>TERRAVEX XTR<br><span class="small">Truck · Tough</span></button>
+  </div>
+  <p class="small">Original fictional vehicle concepts. This is an early playable browser prototype, not a finished 3D mobile game.</p>
+  <button id="start">START DRIVING</button>
+ </div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const keys={left:false,right:false,gas:false,brake:false};
+document.querySelectorAll('.ctrl').forEach(b=>{
+ const k=b.dataset.key;
+ const on=e=>{e.preventDefault();keys[k]=true;b.classList.add('active')};
+ const off=e=>{e.preventDefault();keys[k]=false;b.classList.remove('active')};
+ b.addEventListener('pointerdown',on);['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,off));
+});
+addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.left=true;if(['ArrowRight','d','D'].includes(e.key))keys.right=true;if(['ArrowUp','w','W'].includes(e.key))keys.gas=true;if(['ArrowDown','s','S'].includes(e.key))keys.brake=true;if(e.code==='Space')hand=true;if(e.key.toLowerCase()==='r')reset()});
+addEventListener('keyup',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.left=false;if(['ArrowRight','d','D'].includes(e.key))keys.right=false;if(['ArrowUp','w','W'].includes(e.key))keys.gas=false;if(['ArrowDown','s','S'].includes(e.key))keys.brake=false;if(e.code==='Space')hand=false});
+let hand=false,selected='hyper',started=false;
+const specs={
+ hyper:{name:'VANTOR V8X',type:'HYPERCAR',color:'#087ee8',top:245,acc:170,turn:2.5,width:28,length:48},
+ muscle:{name:'IRONCLAD R6',type:'MUSCLE CAR',color:'#d83238',top:205,acc:205,turn:2.0,width:32,length:49},
+ truck:{name:'TERRAVEX XTR',type:'PERFORMANCE TRUCK',color:'#63a84c',top:155,acc:125,turn:1.55,width:38,length:58}
+};
+let car,traffic=[],gates=[],score=0,world=0,roadOffset=0,heliAngle=0,heliX=0,heliY=0,shake=0;
+function reset(){car={x:W*.5,y:H*.72,v:0,angle:0,drift:0};score=0;world=0;traffic=[];gates=[];for(let i=0;i<8;i++)traffic.push({x:W*.5+(Math.random()-.5)*W*.42,y:-i*190-100,v:80+Math.random()*65,color:['#e9a32b','#b8c3cc','#bb4e61'][i%3],w:27,h:46});for(let i=0;i<9;i++)gates.push({x:W*.5+(Math.random()-.5)*W*.3,y:-i*310-200,hit:false});heliX=W*.7;heliY=H*.2}
+document.querySelectorAll('.choice').forEach(b=>b.onclick=()=>{selected=b.dataset.car;document.querySelectorAll('.choice').forEach(x=>x.classList.toggle('selected',x===b))});
+document.getElementById('start').onclick=()=>{document.getElementById('garage').style.display='none';started=true;reset()};
+function roadCurve(y){return Math.sin((world+y)*.0013)*W*.09+Math.sin((world+y)*.00043)*W*.055}
+function rounded(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function drawCar(x,y,color,w,h,angle=0,player=false){
+ ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+ ctx.fillStyle='#0008';rounded(-w/2+3,-h/2+5,w,h,7);
+ ctx.fillStyle=color;rounded(-w/2,-h/2,w,h,7);
+ ctx.fillStyle='#101c2a';rounded(-w*.34,-h*.22,w*.68,h*.32,5);
+ ctx.fillStyle='#9eeaff';ctx.globalAlpha=.75;rounded(-w*.29,-h*.18,w*.58,h*.17,3);ctx.globalAlpha=1;
+ ctx.fillStyle='#fff3c4';rounded(-w*.39,-h/2+2,w*.2,4,2);rounded(w*.19,-h/2+2,w*.2,4,2);
+ ctx.fillStyle='#fa3149';rounded(-w*.4,h/2-6,w*.22,4,2);rounded(w*.18,h/2-6,w*.22,4,2);
+ if(player){ctx.strokeStyle='#7deaff';ctx.lineWidth=2;ctx.strokeRect(-w/2-2,-h/2-2,w+4,h+4)}
+ ctx.restore();
+}
+function drawHeli(){
+ heliAngle+=.018;let tx=car.x+Math.sin(heliAngle)*W*.19,ty=H*.25+Math.cos(heliAngle*.7)*18;
+ heliX+=(tx-heliX)*.025;heliY+=(ty-heliY)*.025;
+ ctx.save();ctx.translate(heliX,heliY);
+ ctx.strokeStyle='#d7efff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-24,-10);ctx.lineTo(23,-10);ctx.stroke();
+ ctx.fillStyle='#d9e5ef';ctx.beginPath();ctx.ellipse(0,0,17,8,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#1c4564';ctx.beginPath();ctx.ellipse(7,-2,7,5,0,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#d9e5ef';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-14,0);ctx.lineTo(-30,7);ctx.moveTo(-9,8);ctx.lineTo(-14,14);ctx.moveTo(8,8);ctx.lineTo(14,14);ctx.stroke();
+ ctx.strokeStyle='#ffffffaa';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-35,-12,);ctx.lineTo(35,-12);ctx.stroke();ctx.restore();
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#173d5b');sky.addColorStop(.48,'#e18b62');sky.addColorStop(1,'#10283b');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ // distant coastline and skyline
+ ctx.fillStyle='#16384a';ctx.beginPath();ctx.moveTo(0,H*.35);for(let x=0;x<=W;x+=30)ctx.lineTo(x,H*.31+Math.sin(x*.012)*18);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+ for(let i=0;i<22;i++){let x=i*W/20,y=H*.25+(i%4)*8;ctx.fillStyle=i%3?'#17334a':'#214862';ctx.fillRect(x,y,18+(i%3)*9,H*.16);for(let j=0;j<3;j++){ctx.fillStyle='#f8c87a';ctx.fillRect(x+4+j*7,y+8,3,5)}}
+ // road follows camera
+ let cx=W*.5,roadW=Math.min(W*.78,620);
+ ctx.beginPath();for(let y=-20;y<=H+20;y+=12){let x=cx+roadCurve(y);if(y===-20)ctx.moveTo(x-roadW/2,y);else ctx.lineTo(x-roadW/2,y)}for(let y=H+20;y>=-20;y-=12){let x=cx+roadCurve(y);ctx.lineTo(x+roadW/2,y)}ctx.closePath();ctx.fillStyle='#26323b';ctx.fill();
+ // shoulders and lane markers
+ for(let y=-20;y<H+20;y+=38){let x=cx+roadCurve(y);ctx.fillStyle='#e9d9a2';ctx.fillRect(x-roadW/2-5,y,5,22);ctx.fillRect(x+roadW/2,y,5,22);ctx.fillStyle='#e9edf0';ctx.fillRect(x-2,y+((Math.floor((y+world*.7)/38)%2)*12),4,18)}
+ // traffic and gates
+ traffic.forEach(t=>{let yy=((t.y+world*.85+H+400)%(H+500))-100;let xx=W*.5+roadCurve(yy)+(t.x-W*.5);drawCar(xx,yy,t.color,25,43,0,false)});
+ gates.forEach(g=>{let yy=((g.y+world+H+500)%(H+600))-100;if(!g.hit){let xx=W*.5+roadCurve(yy)+(g.x-W*.5);ctx.strokeStyle='#35eaff';ctx.lineWidth=4;ctx.beginPath();ctx.ellipse(xx,yy,25,34,0,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#8af6ff';ctx.font='bold 12px system-ui';ctx.fillText('+' ,xx-4,yy+5)}});
+ drawHeli();
+ if(car){drawCar(car.x,car.y,specs[selected].color,specs[selected].width,specs[selected].length,car.angle,true);
+ // drift streaks
+ if(Math.abs(car.drift)>.7){ctx.strokeStyle='#d9f4ff99';ctx.lineWidth=3;for(let i=-1;i<=1;i++){ctx.beginPath();ctx.moveTo(car.x+i*12,car.y+30);ctx.lineTo(car.x+i*18,car.y+58);ctx.stroke()}}
+ }
+}
+let last=0;
+function loop(ts){let dt=Math.min((ts-last)/1000||0,.04);last=ts;
+ if(started&&car){
+ const s=specs[selected],throttle=keys.gas?1:0,brake=keys.brake?1:0;
+ car.v+=throttle*s.acc*dt;car.v-=brake*260*dt;car.v*=Math.pow(.986,dt*60);car.v=Math.max(0,Math.min(s.top,car.v));
+ let steer=(keys.left?-1:0)+(keys.right?1:0),speedFactor=.25+.75*(car.v/s.top);
+ car.angle+=steer*s.turn*speedFactor*dt*(hand?1.5:1);
+ car.drift+=(steer*car.v/s.top*(hand?2.2:0.7)-car.drift*2.8)*dt;
+ car.x+=Math.sin(car.angle)*car.v*.72*dt+car.drift*18*dt;
+ car.x=Math.max(W*.12,Math.min(W*.88,car.x));
+ world+=car.v*dt*.85;
+ traffic.forEach(t=>{let yy=((t.y+world*.85+H+400)%(H+500))-100,xx=W*.5+roadCurve(yy)+(t.x-W*.5);if(Math.abs(yy-car.y)<36&&Math.abs(xx-car.x)<32){car.v*=.88;shake=5}});
+ gates.forEach(g=>{let yy=((g.y+world+H+500)%(H+600))-100,xx=W*.5+roadCurve(yy)+(g.x-W*.5);if(!g.hit&&Math.abs(yy-car.y)<35&&Math.abs(xx-car.x)<45){g.hit=true;score+=250;document.getElementById('score').textContent=score}});
+ if(gates.every(g=>g.hit)){gates.forEach((g,i)=>{g.hit=false;g.y=-i*310-300});}
+ document.getElementById('speed').textContent=Math.round(car.v);
+ document.getElementById('vehicle').textContent=s.name+' · '+s.type;
+ document.getElementById('heli').textContent='ESCORTING';
+ }
+ draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+})();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
+}
+</script>
+</body></html>
